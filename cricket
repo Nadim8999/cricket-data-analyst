@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cricket Stats Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7fafc;
+        }
+        .card {
+            background-color: white;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s ease-in-out;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        .stat-circle {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background-color: #f0f4f8;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #4a5568;
+            font-weight: 600;
+        }
+        .stat-value {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #2d3748;
+        }
+        .stat-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .player-select-container {
+            position: relative;
+        }
+        .player-list {
+            position: absolute;
+            z-index: 10;
+            max-height: 200px;
+            overflow-y: auto;
+            background-color: white;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            display: none;
+        }
+        .player-list.active {
+            display: block;
+        }
+        .player-list div {
+            padding: 0.5rem 1rem;
+            cursor: pointer;
+            transition: background-color 0.1s;
+        }
+        .player-list div:hover {
+            background-color: #f0f4f8;
+        }
+        .chart-container {
+            width: 100%;
+            max-width: 600px;
+            height: 400px;
+        }
+        .loading {
+            text-align: center;
+            padding: 2rem;
+            font-size: 1.25rem;
+            color: #4a5568;
+        }
+        .format-btn.active {
+            background-color: #3b82f6;
+            color: white;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-bold text-gray-900 mb-2">Cricket Player Analytics</h1>
+            <p class="text-lg text-gray-600">Compare batting and bowling statistics for your favorite players.</p>
+        </header>
+        
+        <!-- Format Selection Buttons -->
+        <div class="flex justify-center items-center space-x-4 mb-8">
+            <button data-format="all" class="format-btn px-6 py-2 rounded-full font-semibold bg-gray-200 text-gray-700 hover:bg-gray-300 transition-colors">All Formats</button>
+            <button data-format="test" class="format-btn px-6 py-2 rounded-full font-semibold bg-gray-200 text-gray-700 hover:bg-gray-300 transition-colors">Test</button>
+            <button data-format="odi" class="format-btn px-6 py-2 rounded-full font-semibold bg-blue-500 text-white hover:bg-blue-600 transition-colors">ODI</button>
+            <button data-format="t20" class="format-btn px-6 py-2 rounded-full font-semibold bg-gray-200 text-gray-700 hover:bg-gray-300 transition-colors">T20</button>
+            <button data-format="ipl" class="format-btn px-6 py-2 rounded-full font-semibold bg-gray-200 text-gray-700 hover:bg-gray-300 transition-colors">IPL</button>
+        </div>
+
+        <!-- Player Selection Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
+            <div class="flex flex-col items-center">
+                <label for="player1-input" class="text-lg font-semibold mb-2">Select Player 1:</label>
+                <div class="player-select-container w-full max-w-sm">
+                    <input type="text" id="player1-input" placeholder="Search for a player..."
+                           class="w-full px-4 py-2 border rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <div id="player1-list" class="player-list mt-2"></div>
+                </div>
+            </div>
+            <div class="flex flex-col items-center">
+                <label for="player2-input" class="text-lg font-semibold mb-2">Select Player 2:</label>
+                <div class="player-select-container w-full max-w-sm">
+                    <input type="text" id="player2-input" placeholder="Search for a player..."
+                           class="w-full px-4 py-2 border rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <div id="player2-list" class="player-list mt-2"></div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="flex justify-center mb-8">
+            <button id="compare-btn" class="px-8 py-3 rounded-full font-bold text-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors">Compare Players</button>
+        </div>
+
+        <div id="loading-spinner" class="loading hidden">
+            <p>Loading player data...</p>
+        </div>
+
+        <!-- Dashboard Section -->
+        <div id="dashboard" class="hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
+                <!-- Player 1 Profile Card -->
+                <div id="player1-card" class="card p-6 flex flex-col items-center text-center">
+                    <img id="player1-img" src="https://placehold.co/150x150/e2e8f0/64748b?text=Player+1" alt="Player 1 Profile" class="w-24 h-24 rounded-full mb-4 object-cover">
+                    <h2 id="player1-name" class="text-2xl font-bold text-gray-900">Player 1 Name</h2>
+                    <p id="player1-country" class="text-gray-500 text-sm">Country</p>
+                    <p id="player1-role" class="text-blue-600 text-sm font-semibold mt-1 rounded-full px-2 py-1 bg-blue-100">Role</p>
+                    <div class="mt-4 text-xs font-medium text-gray-600">
+                        <p id="player1-batting-style">Batting: N/A</p>
+                        <p id="player1-bowling-style">Bowling: N/A</p>
+                    </div>
+                </div>
+                <!-- Player 2 Profile Card -->
+                <div id="player2-card" class="card p-6 flex flex-col items-center text-center">
+                    <img id="player2-img" src="https://placehold.co/150x150/e2e8f0/64748b?text=Player+2" alt="Player 2 Profile" class="w-24 h-24 rounded-full mb-4 object-cover">
+                    <h2 id="player2-name" class="text-2xl font-bold text-gray-900">Player 2 Name</h2>
+                    <p id="player2-country" class="text-gray-500 text-sm">Country</p>
+                    <p id="player2-role" class="text-blue-600 text-sm font-semibold mt-1 rounded-full px-2 py-1 bg-blue-100">Role</p>
+                    <div class="mt-4 text-xs font-medium text-gray-600">
+                        <p id="player2-batting-style">Batting: N/A</p>
+                        <p id="player2-bowling-style">Bowling: N/A</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Statistics Comparison -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                <!-- Batting Stats -->
+                <div class="card p-6">
+                    <h3 class="text-xl font-bold mb-4 text-center">Batting Stats</h3>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p1-batting-avg" class="stat-value">N/A</span>
+                                <span class="stat-label">Avg</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p1-bat-label">Player 1</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p2-batting-avg" class="stat-value">N/A</span>
+                                <span class="stat-label">Avg</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p2-bat-label">Player 2</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p1-strike-rate" class="stat-value">N/A</span>
+                                <span class="stat-label">SR</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p1-sr-label">Player 1</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p2-strike-rate" class="stat-value">N/A</span>
+                                <span class="stat-label">SR</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p2-sr-label">Player 2</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p1-total-runs" class="stat-value">N/A</span>
+                                <span class="stat-label">Runs</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p1-runs-label">Player 1</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p2-total-runs" class="stat-value">N/A</span>
+                                <span class="stat-label">Runs</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p2-runs-label">Player 2</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p1-hundreds" class="stat-value">N/A</span>
+                                <span class="stat-label">100s</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold">Player 1</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p2-hundreds" class="stat-value">N/A</span>
+                                <span class="stat-label">100s</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold">Player 2</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bowling Stats -->
+                <div class="card p-6">
+                    <h3 class="text-xl font-bold mb-4 text-center">Bowling Stats</h3>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p1-bowling-avg" class="stat-value">N/A</span>
+                                <span class="stat-label">Avg</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p1-bowl-label">Player 1</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p2-bowling-avg" class="stat-value">N/A</span>
+                                <span class="stat-label">Avg</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p2-bowl-label">Player 2</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p1-economy" class="stat-value">N/A</span>
+                                <span class="stat-label">Econ</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p1-eco-label">Player 1</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p2-economy" class="stat-value">N/A</span>
+                                <span class="stat-label">Econ</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p2-eco-label">Player 2</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p1-total-wickets" class="stat-value">N/A</span>
+                                <span class="stat-label">Wickets</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p1-wickets-label">Player 1</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p2-total-wickets" class="stat-value">N/A</span>
+                                <span class="stat-label">Wickets</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold" id="p2-wickets-label">Player 2</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p1-five-wickets" class="stat-value">N/A</span>
+                                <span class="stat-label">5W</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold">Player 1</p>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="stat-circle">
+                                <span id="p2-five-wickets" class="stat-value">N/A</span>
+                                <span class="stat-label">5W</span>
+                            </div>
+                            <p class="mt-2 text-sm text-center font-bold">Player 2</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Overall Stats -->
+                <div class="card p-6">
+                    <h3 class="text-xl font-bold mb-4 text-center">Overall</h3>
+                    <div class="flex flex-col items-center">
+                        <div class="chart-container">
+                            <canvas id="radarChart"></canvas>
+                        </div>
+                        <p class="text-sm text-gray-500 mt-4 text-center">Radar chart comparing overall performance based on key metrics.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- The Modal for Alerts -->
+        <div id="alert-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center hidden">
+            <div class="bg-white rounded-xl shadow-2xl p-6 m-4 max-w-sm w-full">
+                <div class="flex justify-between items-center mb-4">
+                    <h4 class="text-lg font-bold">Error</h4>
+                    <button id="close-modal" class="text-gray-500 hover:text-gray-800">&times;</button>
+                </div>
+                <p id="alert-message" class="text-gray-700"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const playersData = [
+                { id: 1, name: "Virat Kohli", country: "India", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=VK", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm medium",
+                    stats: {
+                        test: { batting: { runs: 8848, avg: 49.16, sr: 54.00, dismissed: 180, hundreds: 29 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        odi: { batting: { runs: 13028, avg: 58.67, sr: 93.62, dismissed: 251, hundreds: 46 }, bowling: { wickets: 4, avg: 166.50, econ: 6.20, fiveWickets: 0 } },
+                        t20: { batting: { runs: 4008, avg: 52.73, sr: 137.96, dismissed: 76, hundreds: 1 }, bowling: { wickets: 4, avg: 62.25, econ: 8.30, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 6624, avg: 36.20, sr: 129.15, dismissed: 183, hundreds: 5 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 2, name: "Rohit Sharma", country: "India", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=RS", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: { batting: { runs: 3677, avg: 43.77, sr: 55.47, dismissed: 84, hundreds: 10 }, bowling: { wickets: 2, avg: 65.00, econ: 3.19, fiveWickets: 0 } },
+                        odi: { batting: { runs: 10709, avg: 49.12, sr: 89.97, dismissed: 218, hundreds: 30 }, bowling: { wickets: 8, avg: 53.00, econ: 5.48, fiveWickets: 0 } },
+                        t20: { batting: { runs: 3853, avg: 31.32, sr: 139.24, dismissed: 123, hundreds: 4 }, bowling: { wickets: 1, avg: 20.00, econ: 6.66, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 5879, avg: 30.30, sr: 130.00, dismissed: 194, hundreds: 1 }, bowling: { wickets: 15, avg: 25.53, econ: 7.00, fiveWickets: 0 } }
+                    }
+                },
+                { id: 3, name: "Sachin Tendulkar", country: "India", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=ST", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: { batting: { runs: 15921, avg: 53.78, sr: 54.00, dismissed: 329, hundreds: 51 }, bowling: { wickets: 46, avg: 52.00, econ: 2.76, fiveWickets: 0 } },
+                        odi: { batting: { runs: 18426, avg: 44.83, sr: 86.23, dismissed: 432, hundreds: 49 }, bowling: { wickets: 154, avg: 44.48, econ: 5.10, fiveWickets: 2 } },
+                        t20: null,
+                        ipl: { batting: { runs: 2334, avg: 34.83, sr: 119.82, dismissed: 67, hundreds: 1 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 4, name: "Ricky Ponting", country: "Australia", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=RP", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm medium",
+                    stats: {
+                        test: { batting: { runs: 13378, avg: 51.85, sr: 58.72, dismissed: 258, hundreds: 41 }, bowling: { wickets: 5, avg: 54.00, econ: 3.00, fiveWickets: 0 } },
+                        odi: { batting: { runs: 13704, avg: 42.03, sr: 80.39, dismissed: 304, hundreds: 30 }, bowling: { wickets: 30, avg: 33.33, econ: 5.00, fiveWickets: 0 } },
+                        t20: null,
+                        ipl: { batting: { runs: 91, avg: 13.00, sr: 71.09, dismissed: 7, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 5, name: "Kumar Sangakkara", country: "Sri Lanka", role: "Wicketkeeper-Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=KS", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: { batting: { runs: 12400, avg: 57.40, sr: 54.00, dismissed: 216, hundreds: 38 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        odi: { batting: { runs: 14234, avg: 41.98, sr: 78.86, dismissed: 339, hundreds: 25 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        t20: { batting: { runs: 1382, avg: 31.40, sr: 119.50, dismissed: 44, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 2021, avg: 25.91, sr: 121.25, dismissed: 78, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 6, name: "Jacques Kallis", country: "South Africa", role: "All-Rounder", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=JK", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 13289, avg: 55.37, sr: 45.97, dismissed: 240, hundreds: 45 }, bowling: { wickets: 292, avg: 32.65, econ: 2.74, fiveWickets: 5 } },
+                        odi: { batting: { runs: 11579, avg: 44.36, sr: 72.89, dismissed: 261, hundreds: 17 }, bowling: { wickets: 273, avg: 31.79, econ: 4.84, fiveWickets: 2 } },
+                        t20: null,
+                        ipl: { batting: { runs: 2427, avg: 28.55, sr: 109.80, dismissed: 85, hundreds: 0 }, bowling: { wickets: 65, avg: 33.10, econ: 7.20, fiveWickets: 0 } }
+                    }
+                },
+                { id: 7, name: "Pat Cummins", country: "Australia", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=PC", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast",
+                    stats: {
+                        test: { batting: { runs: 1530, avg: 15.61, sr: 90.59, dismissed: 98, hundreds: 0 }, bowling: { wickets: 247, avg: 22.04, econ: 3.23, fiveWickets: 9 } },
+                        odi: { batting: { runs: 534, avg: 12.13, sr: 87.05, dismissed: 44, hundreds: 0 }, bowling: { wickets: 128, avg: 28.52, econ: 5.48, fiveWickets: 1 } },
+                        t20: { batting: { runs: 158, avg: 11.28, sr: 131.66, dismissed: 14, hundreds: 0 }, bowling: { wickets: 55, avg: 23.36, econ: 7.21, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 379, avg: 15.16, sr: 160.00, dismissed: 25, hundreds: 0 }, bowling: { wickets: 45, avg: 30.13, econ: 8.23, fiveWickets: 0 } }
+                    }
+                },
+                { id: 8, name: "Jasprit Bumrah", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=JB", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast",
+                    stats: {
+                        test: { batting: { runs: 285, avg: 5.70, sr: 64.92, dismissed: 49, hundreds: 0 }, bowling: { wickets: 169, avg: 24.33, econ: 4.67, fiveWickets: 9 } },
+                        odi: { batting: { runs: 128, avg: 7.64, sr: 55.44, dismissed: 14, hundreds: 0 }, bowling: { wickets: 128, avg: 24.50, econ: 4.65, fiveWickets: 0 } },
+                        t20: { batting: { runs: 19, avg: 3.80, sr: 43.18, dismissed: 5, hundreds: 0 }, bowling: { wickets: 74, avg: 19.66, econ: 6.55, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 52, avg: 4.00, sr: 86.66, dismissed: 13, hundreds: 0 }, bowling: { wickets: 130, avg: 23.31, econ: 7.39, fiveWickets: 1 } }
+                    }
+                },
+                { id: 9, name: "Ben Stokes", country: "England", role: "All-Rounder", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=BS", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 5802, avg: 36.96, sr: 90.00, dismissed: 157, hundreds: 12 }, bowling: { wickets: 197, avg: 31.06, econ: 4.90, fiveWickets: 4 } },
+                        odi: { batting: { runs: 3179, avg: 39.73, sr: 95.00, dismissed: 74, hundreds: 3 }, bowling: { wickets: 74, avg: 41.74, econ: 6.05, fiveWickets: 0 } },
+                        t20: { batting: { runs: 585, avg: 20.17, sr: 128.57, dismissed: 29, hundreds: 0 }, bowling: { wickets: 26, avg: 32.50, econ: 8.51, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 920, avg: 25.55, sr: 134.50, dismissed: 36, hundreds: 2 }, bowling: { wickets: 28, avg: 36.14, econ: 8.60, fiveWickets: 0 } }
+                    }
+                },
+                { id: 10, name: "Andre Russell", country: "West Indies", role: "All-Rounder", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=AR", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast",
+                    stats: {
+                        test: { batting: { runs: 26, avg: 13.00, sr: 50.00, dismissed: 2, hundreds: 0 }, bowling: { wickets: 1, avg: 78.00, econ: 3.90, fiveWickets: 0 } },
+                        odi: { batting: { runs: 1034, avg: 26.51, sr: 130.20, dismissed: 39, hundreds: 0 }, bowling: { wickets: 65, avg: 33.72, econ: 5.86, fiveWickets: 0 } },
+                        t20: { batting: { runs: 1729, avg: 26.60, sr: 159.20, dismissed: 65, hundreds: 0 }, bowling: { wickets: 104, avg: 32.50, econ: 9.00, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 2039, avg: 29.55, sr: 177.88, dismissed: 69, hundreds: 0 }, bowling: { wickets: 96, avg: 23.36, econ: 9.20, fiveWickets: 0 } }
+                    }
+                },
+                { id: 11, name: "Steve Smith", country: "Australia", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=SS", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm legbreak",
+                    stats: {
+                        test: { batting: { runs: 8792, avg: 58.73, sr: 54.34, dismissed: 151, hundreds: 32 }, bowling: { wickets: 19, avg: 36.68, econ: 2.87, fiveWickets: 0 } },
+                        odi: { batting: { runs: 5046, avg: 44.26, sr: 87.80, dismissed: 109, hundreds: 12 }, bowling: { wickets: 26, avg: 39.88, econ: 5.61, fiveWickets: 0 } },
+                        t20: { batting: { runs: 1008, avg: 25.84, sr: 125.06, dismissed: 39, hundreds: 0 }, bowling: { wickets: 1, avg: 5.00, econ: 5.00, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 2485, avg: 34.51, sr: 128.09, dismissed: 72, hundreds: 1 }, bowling: { wickets: 1, avg: 15.00, econ: 7.50, fiveWickets: 0 } }
+                    }
+                },
+                { id: 12, name: "David Warner", country: "Australia", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=DW", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm legbreak",
+                    stats: {
+                        test: { batting: { runs: 8786, avg: 44.40, sr: 72.86, dismissed: 198, hundreds: 25 }, bowling: { wickets: 18, avg: 43.50, econ: 4.14, fiveWickets: 0 } },
+                        odi: { batting: { runs: 6932, avg: 45.30, sr: 97.26, dismissed: 153, hundreds: 19 }, bowling: { wickets: 11, avg: 42.18, econ: 6.00, fiveWickets: 0 } },
+                        t20: { batting: { runs: 2894, avg: 32.51, sr: 141.36, dismissed: 89, hundreds: 1 }, bowling: { wickets: 1, avg: 2.00, econ: 1.00, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 5881, avg: 42.01, sr: 140.00, dismissed: 140, hundreds: 4 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 13, name: "Kane Williamson", country: "New Zealand", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=KW", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: { batting: { runs: 7924, avg: 54.85, sr: 45.42, dismissed: 144, hundreds: 28 }, bowling: { wickets: 30, avg: 40.00, econ: 4.00, fiveWickets: 0 } },
+                        odi: { batting: { runs: 6554, avg: 47.83, sr: 82.38, dismissed: 137, hundreds: 13 }, bowling: { wickets: 29, avg: 40.00, econ: 4.00, fiveWickets: 0 } },
+                        t20: { batting: { runs: 2465, avg: 33.31, sr: 124.90, dismissed: 74, hundreds: 0 }, bowling: { wickets: 2, avg: 43.00, econ: 7.81, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 2101, avg: 36.22, sr: 126.03, dismissed: 58, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 14, name: "Joe Root", country: "England", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=JR", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: { batting: { runs: 11786, avg: 50.15, sr: 55.43, dismissed: 235, hundreds: 30 }, bowling: { wickets: 58, avg: 47.00, econ: 3.25, fiveWickets: 0 } },
+                        odi: { batting: { runs: 6520, avg: 48.65, sr: 86.81, dismissed: 134, hundreds: 16 }, bowling: { wickets: 30, avg: 51.53, econ: 5.34, fiveWickets: 0 } },
+                        t20: { batting: { runs: 893, avg: 32.90, sr: 126.31, dismissed: 28, hundreds: 0 }, bowling: { wickets: 10, avg: 19.30, econ: 7.23, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 10, avg: 10.00, sr: 71.42, dismissed: 1, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 15, name: "James Anderson", country: "England", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=JA", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 1284, avg: 8.67, sr: 36.31, dismissed: 132, hundreds: 0 }, bowling: { wickets: 686, avg: 26.46, econ: 2.76, fiveWickets: 32 } },
+                        odi: { batting: { runs: 104, avg: 5.20, sr: 50.00, dismissed: 20, hundreds: 0 }, bowling: { wickets: 269, avg: 29.22, econ: 4.92, fiveWickets: 2 } },
+                        t20: { batting: { runs: 1, avg: 1.00, sr: 16.67, dismissed: 1, hundreds: 0 }, bowling: { wickets: 18, avg: 30.72, econ: 7.86, fiveWickets: 0 } },
+                        ipl: null
+                    }
+                },
+                { id: 16, name: "Dale Steyn", country: "South Africa", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=DS", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast",
+                    stats: {
+                        test: { batting: { runs: 1097, avg: 13.90, sr: 72.03, dismissed: 79, hundreds: 0 }, bowling: { wickets: 439, avg: 22.95, econ: 3.24, fiveWickets: 26 } },
+                        odi: { batting: { runs: 337, avg: 10.87, sr: 80.05, dismissed: 31, hundreds: 0 }, bowling: { wickets: 196, avg: 25.95, econ: 4.87, fiveWickets: 3 } },
+                        t20: { batting: { runs: 153, avg: 12.75, sr: 110.07, dismissed: 12, hundreds: 0 }, bowling: { wickets: 64, avg: 18.35, econ: 6.94, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 85, avg: 6.07, sr: 137.09, dismissed: 14, hundreds: 0 }, bowling: { wickets: 97, avg: 25.96, econ: 6.91, fiveWickets: 0 } }
+                    }
+                },
+                { id: 17, name: "Mitchell Starc", country: "Australia", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=MS", battingStyle: "Left-hand bat", bowlingStyle: "Left-arm fast",
+                    stats: {
+                        test: { batting: { runs: 2470, avg: 22.87, sr: 59.95, dismissed: 108, hundreds: 0 }, bowling: { wickets: 355, avg: 27.56, econ: 3.39, fiveWickets: 14 } },
+                        odi: { batting: { runs: 641, avg: 12.33, sr: 104.56, dismissed: 52, hundreds: 0 }, bowling: { wickets: 232, avg: 22.95, econ: 5.22, fiveWickets: 9 } },
+                        t20: { batting: { runs: 289, avg: 11.12, sr: 123.50, dismissed: 26, hundreds: 0 }, bowling: { wickets: 73, avg: 23.11, econ: 7.64, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 130, avg: 13.00, sr: 113.04, dismissed: 10, hundreds: 0 }, bowling: { wickets: 34, avg: 20.38, econ: 7.17, fiveWickets: 1 } }
+                    }
+                },
+                { id: 18, name: "Lasith Malinga", country: "Sri Lanka", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=LM", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast",
+                    stats: {
+                        test: { batting: { runs: 245, avg: 7.66, sr: 50.00, dismissed: 32, hundreds: 0 }, bowling: { wickets: 101, avg: 38.46, econ: 3.84, fiveWickets: 2 } },
+                        odi: { batting: { runs: 330, avg: 6.73, sr: 81.68, dismissed: 49, hundreds: 0 }, bowling: { wickets: 338, avg: 28.87, econ: 5.35, fiveWickets: 8 } },
+                        t20: { batting: { runs: 101, avg: 7.76, sr: 89.38, dismissed: 13, hundreds: 0 }, bowling: { wickets: 107, avg: 20.79, econ: 7.42, fiveWickets: 1 } },
+                        ipl: { batting: { runs: 63, avg: 4.84, sr: 64.94, dismissed: 13, hundreds: 0 }, bowling: { wickets: 170, avg: 19.80, econ: 7.14, fiveWickets: 1 } }
+                    }
+                },
+                { id: 19, name: "MS Dhoni", country: "India", role: "Wicketkeeper-Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=MD", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 4876, avg: 38.09, sr: 59.18, dismissed: 128, hundreds: 6 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        odi: { batting: { runs: 10773, avg: 50.57, sr: 87.56, dismissed: 213, hundreds: 10 }, bowling: { wickets: 1, avg: 31.00, econ: 6.20, fiveWickets: 0 } },
+                        t20: { batting: { runs: 1617, avg: 38.04, sr: 126.13, dismissed: 42, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 5082, avg: 39.20, sr: 135.80, dismissed: 130, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 20, name: "AB de Villiers", country: "South Africa", role: "Wicketkeeper-Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=ABD", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 8765, avg: 50.66, sr: 54.54, dismissed: 173, hundreds: 22 }, bowling: { wickets: 2, avg: 33.50, econ: 2.79, fiveWickets: 0 } },
+                        odi: { batting: { runs: 9577, avg: 53.50, sr: 101.07, dismissed: 179, hundreds: 25 }, bowling: { wickets: 7, avg: 51.00, econ: 5.86, fiveWickets: 0 } },
+                        t20: { batting: { runs: 1672, avg: 26.12, sr: 135.16, dismissed: 64, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 5162, avg: 39.70, sr: 151.68, dismissed: 130, hundreds: 3 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 21, name: "Chris Gayle", country: "West Indies", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=CG", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: { batting: { runs: 7214, avg: 42.18, sr: 60.26, dismissed: 171, hundreds: 15 }, bowling: { wickets: 8, avg: 52.62, econ: 3.22, fiveWickets: 0 } },
+                        odi: { batting: { runs: 10480, avg: 37.83, sr: 87.19, dismissed: 277, hundreds: 25 }, bowling: { wickets: 175, avg: 35.88, econ: 4.79, fiveWickets: 1 } },
+                        t20: { batting: { runs: 1899, avg: 27.92, sr: 142.78, dismissed: 68, hundreds: 2 }, bowling: { wickets: 17, avg: 29.82, econ: 8.61, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 4965, avg: 40.00, sr: 148.96, dismissed: 124, hundreds: 6 }, bowling: { wickets: 18, avg: 40.33, econ: 7.76, fiveWickets: 0 } }
+                    }
+                },
+                { id: 22, name: "Shoaib Akhtar", country: "Pakistan", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=SA", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast",
+                    stats: {
+                        test: { batting: { runs: 684, avg: 10.85, sr: 62.46, dismissed: 63, hundreds: 0 }, bowling: { wickets: 178, avg: 25.70, econ: 3.37, fiveWickets: 4 } },
+                        odi: { batting: { runs: 494, avg: 10.08, sr: 85.00, dismissed: 49, hundreds: 0 }, bowling: { wickets: 247, avg: 24.97, econ: 4.76, fiveWickets: 4 } },
+                        t20: { batting: { runs: 28, avg: 7.00, sr: 127.27, dismissed: 4, hundreds: 0 }, bowling: { wickets: 19, avg: 22.73, econ: 7.58, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 16, avg: 4.00, sr: 114.28, dismissed: 4, hundreds: 0 }, bowling: { wickets: 17, avg: 21.05, econ: 7.42, fiveWickets: 0 } }
+                    }
+                },
+                { id: 23, name: "Shane Warne", country: "Australia", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=SW", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm legbreak",
+                    stats: {
+                        test: { batting: { runs: 3154, avg: 17.36, sr: 36.31, dismissed: 181, hundreds: 0 }, bowling: { wickets: 708, avg: 25.41, econ: 2.65, fiveWickets: 37 } },
+                        odi: { batting: { runs: 1018, avg: 13.05, sr: 72.57, dismissed: 78, hundreds: 0 }, bowling: { wickets: 293, avg: 25.73, econ: 4.25, fiveWickets: 1 } },
+                        t20: null,
+                        ipl: { batting: { runs: 144, avg: 9.60, sr: 111.62, dismissed: 15, hundreds: 0 }, bowling: { wickets: 57, avg: 25.38, econ: 7.27, fiveWickets: 0 } }
+                    }
+                },
+                { id: 24, name: "Muttiah Muralitharan", country: "Sri Lanka", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=MM", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: { batting: { runs: 3105, avg: 11.45, sr: 64.95, dismissed: 271, hundreds: 0 }, bowling: { wickets: 800, avg: 22.72, econ: 2.47, fiveWickets: 67 } },
+                        odi: { batting: { runs: 674, avg: 6.87, sr: 64.67, dismissed: 98, hundreds: 0 }, bowling: { wickets: 534, avg: 23.08, econ: 3.93, fiveWickets: 10 } },
+                        t20: { batting: { runs: 14, avg: 3.50, sr: 66.67, dismissed: 4, hundreds: 0 }, bowling: { wickets: 13, avg: 26.92, econ: 7.29, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 47, avg: 5.22, sr: 81.03, dismissed: 9, hundreds: 0 }, bowling: { wickets: 66, avg: 26.92, econ: 6.67, fiveWickets: 0 } }
+                    }
+                },
+                { id: 25, name: "Rishabh Pant", country: "India", role: "Wicketkeeper-Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=RPant", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 2271, avg: 43.67, sr: 72.04, dismissed: 52, hundreds: 5 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        odi: { batting: { runs: 865, avg: 34.60, sr: 106.51, dismissed: 25, hundreds: 1 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        t20: { batting: { runs: 987, avg: 23.50, sr: 126.34, dismissed: 42, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 2838, avg: 34.20, sr: 147.90, dismissed: 83, hundreds: 1 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 26, name: "Hardik Pandya", country: "India", role: "All-Rounder", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=HP", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 532, avg: 31.29, sr: 73.80, dismissed: 17, hundreds: 1 }, bowling: { wickets: 17, avg: 31.29, econ: 3.38, fiveWickets: 1 } },
+                        odi: { batting: { runs: 1769, avg: 33.38, sr: 109.91, dismissed: 53, hundreds: 0 }, bowling: { wickets: 60, avg: 44.55, econ: 5.57, fiveWickets: 0 } },
+                        t20: { batting: { runs: 1348, avg: 24.50, sr: 140.00, dismissed: 55, hundreds: 0 }, bowling: { wickets: 73, avg: 27.87, econ: 8.44, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 1963, avg: 30.67, sr: 134.06, dismissed: 64, hundreds: 0 }, bowling: { wickets: 50, avg: 31.86, econ: 9.07, fiveWickets: 0 } }
+                    }
+                },
+                { id: 27, name: "Ravindra Jadeja", country: "India", role: "All-Rounder", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=RJ", battingStyle: "Left-hand bat", bowlingStyle: "Left-arm orthodox",
+                    stats: {
+                        test: { batting: { runs: 2806, avg: 36.44, sr: 62.46, dismissed: 77, hundreds: 3 }, bowling: { wickets: 259, avg: 24.34, econ: 2.45, fiveWickets: 12 } },
+                        odi: { batting: { runs: 2552, avg: 32.72, sr: 84.85, dismissed: 78, hundreds: 0 }, bowling: { wickets: 198, avg: 35.80, econ: 5.37, fiveWickets: 1 } },
+                        t20: { batting: { runs: 457, avg: 20.77, sr: 124.86, dismissed: 22, hundreds: 0 }, bowling: { wickets: 53, avg: 28.53, econ: 7.02, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 2504, avg: 26.63, sr: 128.51, dismissed: 94, hundreds: 0 }, bowling: { wickets: 132, avg: 29.35, econ: 7.60, fiveWickets: 0 } }
+                    }
+                },
+                { id: 28, name: "Ravichandran Ashwin", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=RA", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: { batting: { runs: 3204, avg: 26.00, sr: 59.88, dismissed: 123, hundreds: 5 }, bowling: { wickets: 516, avg: 23.70, econ: 2.80, fiveWickets: 35 } },
+                        odi: { batting: { runs: 707, avg: 14.72, sr: 86.85, dismissed: 48, hundreds: 0 }, bowling: { wickets: 151, avg: 32.91, econ: 4.91, fiveWickets: 1 } },
+                        t20: { batting: { runs: 184, avg: 18.40, sr: 109.52, dismissed: 10, hundreds: 0 }, bowling: { wickets: 72, avg: 23.22, econ: 7.04, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 588, avg: 11.76, sr: 108.90, dismissed: 50, hundreds: 0 }, bowling: { wickets: 157, avg: 28.00, econ: 6.96, fiveWickets: 0 } }
+                        }
+                },
+                { id: 29, name: "Shikhar Dhawan", country: "India", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=SD", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: { batting: { runs: 2315, avg: 40.61, sr: 60.10, dismissed: 57, hundreds: 7 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        odi: { batting: { runs: 6793, avg: 44.11, sr: 91.37, dismissed: 154, hundreds: 17 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        t20: { batting: { runs: 1759, avg: 27.92, sr: 126.36, dismissed: 63, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 6244, avg: 35.07, sr: 126.35, dismissed: 178, hundreds: 2 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 30, name: "Sourav Ganguly", country: "India", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=SG", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm medium",
+                    stats: {
+                        test: { batting: { runs: 7212, avg: 42.17, sr: 52.41, dismissed: 171, hundreds: 16 }, bowling: { wickets: 32, avg: 44.40, econ: 3.12, fiveWickets: 0 } },
+                        odi: { batting: { runs: 11363, avg: 41.02, sr: 73.70, dismissed: 277, hundreds: 22 }, bowling: { wickets: 100, avg: 38.49, econ: 5.06, fiveWickets: 2 } },
+                        t20: null,
+                        ipl: { batting: { runs: 1349, avg: 25.45, sr: 106.84, dismissed: 53, hundreds: 0 }, bowling: { wickets: 10, avg: 38.30, econ: 7.74, fiveWickets: 0 } }
+                    }
+                },
+                { id: 31, name: "Yuvraj Singh", country: "India", role: "All-Rounder", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=YS", battingStyle: "Left-hand bat", bowlingStyle: "Left-arm orthodox",
+                    stats: {
+                        test: { batting: { runs: 1900, avg: 33.92, sr: 50.00, dismissed: 56, hundreds: 3 }, bowling: { wickets: 9, avg: 53.66, econ: 3.96, fiveWickets: 0 } },
+                        odi: { batting: { runs: 8701, avg: 36.56, sr: 87.68, dismissed: 238, hundreds: 14 }, bowling: { wickets: 111, avg: 38.68, econ: 5.08, fiveWickets: 1 } },
+                        t20: { batting: { runs: 1177, avg: 28.02, sr: 136.38, dismissed: 42, hundreds: 0 }, bowling: { wickets: 28, avg: 17.53, econ: 7.42, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 2750, avg: 24.77, sr: 129.71, dismissed: 111, hundreds: 0 }, bowling: { wickets: 36, avg: 29.91, econ: 7.44, fiveWickets: 0 } }
+                    }
+                },
+                { id: 32, name: "Gautam Gambhir", country: "India", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=GG", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm legbreak",
+                    stats: {
+                        test: { batting: { runs: 4154, avg: 41.95, sr: 51.52, dismissed: 99, hundreds: 9 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        odi: { batting: { runs: 5238, avg: 39.68, sr: 85.25, dismissed: 132, hundreds: 11 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        t20: { batting: { runs: 932, avg: 27.41, sr: 119.01, dismissed: 34, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 4217, avg: 31.23, sr: 123.88, dismissed: 135, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 33, name: "Kapil Dev", country: "India", role: "All-Rounder", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=KD", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 5248, avg: 31.86, sr: 62.46, dismissed: 162, hundreds: 8 }, bowling: { wickets: 434, avg: 29.64, econ: 2.78, fiveWickets: 23 } },
+                        odi: { batting: { runs: 3783, avg: 23.79, sr: 95.07, dismissed: 159, hundreds: 1 }, bowling: { wickets: 253, avg: 27.45, econ: 3.71, fiveWickets: 1 } },
+                        t20: null,
+                        ipl: null
+                    }
+                },
+                { id: 34, name: "Anil Kumble", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=AK", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm legbreak",
+                    stats: {
+                        test: { batting: { runs: 2506, avg: 17.76, sr: 36.31, dismissed: 141, hundreds: 1 }, bowling: { wickets: 619, avg: 29.65, econ: 2.69, fiveWickets: 35 } },
+                        odi: { batting: { runs: 569, avg: 10.53, sr: 50.00, dismissed: 54, hundreds: 0 }, bowling: { wickets: 337, avg: 30.89, econ: 4.30, fiveWickets: 2 } },
+                        t20: null,
+                        ipl: { batting: { runs: 35, avg: 7.00, sr: 70.00, dismissed: 5, hundreds: 0 }, bowling: { wickets: 45, avg: 23.51, econ: 6.57, fiveWickets: 1 } }
+                    }
+                },
+                { id: 35, name: "Zaheer Khan", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=ZK", battingStyle: "Right-hand bat", bowlingStyle: "Left-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 1230, avg: 11.08, sr: 50.41, dismissed: 111, hundreds: 0 }, bowling: { wickets: 311, avg: 32.94, econ: 3.30, fiveWickets: 11 } },
+                        odi: { batting: { runs: 395, avg: 7.74, sr: 59.80, dismissed: 51, hundreds: 0 }, bowling: { wickets: 282, avg: 29.43, econ: 4.93, fiveWickets: 1 } },
+                        t20: { batting: { runs: 16, avg: 4.00, sr: 72.72, dismissed: 4, hundreds: 0 }, bowling: { wickets: 17, avg: 26.35, econ: 7.37, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 146, avg: 5.03, sr: 97.33, dismissed: 29, hundreds: 0 }, bowling: { wickets: 102, avg: 26.88, econ: 7.58, fiveWickets: 0 } }
+                    }
+                },
+                { id: 36, name: "Shubman Gill", country: "India", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=SGill", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: { batting: { runs: 2588, avg: 32.35, sr: 59.60, dismissed: 80, hundreds: 7 }, bowling: { wickets: 1, avg: 73.00, econ: 2.60, fiveWickets: 0 } },
+                        odi: { batting: { runs: 2854, avg: 61.94, sr: 103.50, dismissed: 46, hundreds: 6 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        t20: { batting: { runs: 1042, avg: 30.64, sr: 145.73, dismissed: 34, hundreds: 1 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 2217, avg: 37.57, sr: 134.10, dismissed: 59, hundreds: 3 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 37, name: "Mohammed Siraj", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=MSiraj", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 110, avg: 6.11, sr: 50.00, dismissed: 18, hundreds: 0 }, bowling: { wickets: 75, avg: 28.53, econ: 3.48, fiveWickets: 1 } },
+                        odi: { batting: { runs: 28, avg: 5.60, sr: 52.83, dismissed: 5, hundreds: 0 }, bowling: { wickets: 78, avg: 23.47, econ: 4.80, fiveWickets: 1 } },
+                        t20: { batting: { runs: 1, avg: 1.00, sr: 12.50, dismissed: 1, hundreds: 0 }, bowling: { wickets: 21, avg: 27.61, econ: 8.94, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 65, avg: 6.50, sr: 97.01, dismissed: 10, hundreds: 0 }, bowling: { wickets: 78, avg: 29.54, econ: 8.52, fiveWickets: 0 } }
+                    }
+                },
+                { id: 38, name: "Mohammed Shami", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=MShami", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 855, avg: 12.04, sr: 45.47, dismissed: 71, hundreds: 0 }, bowling: { wickets: 229, avg: 25.80, econ: 3.32, fiveWickets: 6 } },
+                        odi: { batting: { runs: 161, avg: 6.96, sr: 64.91, dismissed: 23, hundreds: 0 }, bowling: { wickets: 195, avg: 25.40, econ: 5.60, fiveWickets: 1 } },
+                        t20: { batting: { runs: 4, avg: 2.00, sr: 66.67, dismissed: 2, hundreds: 0 }, bowling: { wickets: 24, avg: 31.45, econ: 8.98, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 63, avg: 5.25, sr: 83.21, dismissed: 12, hundreds: 0 }, bowling: { wickets: 127, avg: 26.83, econ: 8.44, fiveWickets: 0 } }
+                    }
+                },
+                { id: 39, name: "Suryakumar Yadav", country: "India", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=SKY", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: null,
+                        odi: { batting: { runs: 659, avg: 28.65, sr: 104.09, dismissed: 23, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        t20: { batting: { runs: 2141, avg: 45.55, sr: 172.70, dismissed: 47, hundreds: 4 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 3249, avg: 32.16, sr: 143.32, dismissed: 101, hundreds: 1 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 40, name: "Ishan Kishan", country: "India", role: "Wicketkeeper-Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=IK", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm legbreak",
+                    stats: {
+                        test: { batting: { runs: 297, avg: 32.00, sr: 64.12, dismissed: 9, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        odi: { batting: { runs: 858, avg: 42.90, sr: 109.11, dismissed: 20, hundreds: 1 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        t20: { batting: { runs: 686, avg: 22.86, sr: 124.32, dismissed: 30, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 2800, avg: 29.47, sr: 136.26, dismissed: 95, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 41, name: "Axar Patel", country: "India", role: "All-Rounder", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=AP", battingStyle: "Left-hand bat", bowlingStyle: "Left-arm orthodox",
+                    stats: {
+                        test: { batting: { runs: 601, avg: 30.05, sr: 61.22, dismissed: 20, hundreds: 0 }, bowling: { wickets: 58, avg: 16.53, econ: 2.37, fiveWickets: 5 } },
+                        odi: { batting: { runs: 247, avg: 19.00, sr: 97.24, dismissed: 13, hundreds: 0 }, bowling: { wickets: 51, avg: 31.05, econ: 4.80, fiveWickets: 0 } },
+                        t20: { batting: { runs: 242, avg: 15.12, sr: 147.56, dismissed: 16, hundreds: 0 }, bowling: { wickets: 49, avg: 25.10, econ: 7.20, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 1418, avg: 18.90, sr: 131.60, dismissed: 75, hundreds: 0 }, bowling: { wickets: 112, avg: 30.15, econ: 7.18, fiveWickets: 0 } }
+                    }
+                },
+                { id: 42, name: "Prasidh Krishna", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=PK", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm fast-medium",
+                    stats: {
+                        test: { batting: { runs: 12, avg: 4.00, sr: 33.33, dismissed: 3, hundreds: 0 }, bowling: { wickets: 2, avg: 23.50, econ: 2.61, fiveWickets: 0 } },
+                        odi: { batting: { runs: 18, avg: 6.00, sr: 50.00, dismissed: 3, hundreds: 0 }, bowling: { wickets: 25, avg: 29.56, econ: 5.60, fiveWickets: 0 } },
+                        t20: null,
+                        ipl: { batting: { runs: 24, avg: 8.00, sr: 109.09, dismissed: 3, hundreds: 0 }, bowling: { wickets: 49, avg: 31.14, econ: 8.91, fiveWickets: 0 } }
+                    }
+                },
+                { id: 43, name: "Kuldeep Yadav", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=KY", battingStyle: "Left-hand bat", bowlingStyle: "Left-arm chinaman",
+                    stats: {
+                        test: { batting: { runs: 218, avg: 19.81, sr: 56.49, dismissed: 11, hundreds: 0 }, bowling: { wickets: 45, avg: 22.84, econ: 3.52, fiveWickets: 3 } },
+                        odi: { batting: { runs: 122, avg: 12.20, sr: 64.21, dismissed: 10, hundreds: 0 }, bowling: { wickets: 156, avg: 25.68, econ: 5.12, fiveWickets: 1 } },
+                        t20: { batting: { runs: 23, avg: 5.75, sr: 82.14, dismissed: 4, hundreds: 0 }, bowling: { wickets: 59, avg: 14.19, econ: 6.74, fiveWickets: 1 } },
+                        ipl: { batting: { runs: 67, avg: 6.70, sr: 104.68, dismissed: 10, hundreds: 0 }, bowling: { wickets: 65, avg: 27.50, econ: 8.44, fiveWickets: 0 } }
+                    }
+                },
+                { id: 44, name: "Rinku Singh", country: "India", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=RSingh", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: null,
+                        odi: { batting: { runs: 58, avg: 29.00, sr: 72.50, dismissed: 2, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        t20: { batting: { runs: 356, avg: 89.00, sr: 176.24, dismissed: 4, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 725, avg: 36.25, sr: 142.16, dismissed: 20, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 45, name: "Yuzvendra Chahal", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=YC", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm legbreak",
+                    stats: {
+                        test: null,
+                        odi: { batting: { runs: 27, avg: 3.37, sr: 36.48, dismissed: 8, hundreds: 0 }, bowling: { wickets: 121, avg: 27.13, econ: 5.26, fiveWickets: 1 } },
+                        t20: { batting: { runs: 67, avg: 8.37, sr: 100.00, dismissed: 8, hundreds: 0 }, bowling: { wickets: 96, avg: 25.09, econ: 8.19, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 126, avg: 8.40, sr: 106.77, dismissed: 15, hundreds: 0 }, bowling: { wickets: 187, avg: 21.67, econ: 7.64, fiveWickets: 1 } }
+                    }
+                },
+                { id: 46, name: "Kuldeep Yadav", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=KY", battingStyle: "Left-hand bat", bowlingStyle: "Left-arm chinaman",
+                    stats: {
+                        test: { batting: { runs: 218, avg: 19.81, sr: 56.49, dismissed: 11, hundreds: 0 }, bowling: { wickets: 45, avg: 22.84, econ: 3.52, fiveWickets: 3 } },
+                        odi: { batting: { runs: 122, avg: 12.20, sr: 64.21, dismissed: 10, hundreds: 0 }, bowling: { wickets: 156, avg: 25.68, econ: 5.12, fiveWickets: 1 } },
+                        t20: { batting: { runs: 23, avg: 5.75, sr: 82.14, dismissed: 4, hundreds: 0 }, bowling: { wickets: 59, avg: 14.19, econ: 6.74, fiveWickets: 1 } },
+                        ipl: { batting: { runs: 67, avg: 6.70, sr: 104.68, dismissed: 10, hundreds: 0 }, bowling: { wickets: 65, avg: 27.50, econ: 8.44, fiveWickets: 0 } }
+                    }
+                },
+                { id: 47, name: "Rinku Singh", country: "India", role: "Batsman", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=RSingh", battingStyle: "Left-hand bat", bowlingStyle: "Right-arm offbreak",
+                    stats: {
+                        test: null,
+                        odi: { batting: { runs: 58, avg: 29.00, sr: 72.50, dismissed: 2, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        t20: { batting: { runs: 356, avg: 89.00, sr: 176.24, dismissed: 4, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 725, avg: 36.25, sr: 142.16, dismissed: 20, hundreds: 0 }, bowling: { wickets: 0, avg: 0, econ: 0, fiveWickets: 0 } }
+                    }
+                },
+                { id: 48, name: "Yuzvendra Chahal", country: "India", role: "Bowler", imageUrl: "https://placehold.co/150x150/f0f4f8/64748b?text=YC", battingStyle: "Right-hand bat", bowlingStyle: "Right-arm legbreak",
+                    stats: {
+                        test: null,
+                        odi: { batting: { runs: 27, avg: 3.37, sr: 36.48, dismissed: 8, hundreds: 0 }, bowling: { wickets: 121, avg: 27.13, econ: 5.26, fiveWickets: 1 } },
+                        t20: { batting: { runs: 67, avg: 8.37, sr: 100.00, dismissed: 8, hundreds: 0 }, bowling: { wickets: 96, avg: 25.09, econ: 8.19, fiveWickets: 0 } },
+                        ipl: { batting: { runs: 126, avg: 8.40, sr: 106.77, dismissed: 15, hundreds: 0 }, bowling: { wickets: 187, avg: 21.67, econ: 7.64, fiveWickets: 1 } }
+                    }
+                }
+            ];
+            
+            let player1 = null;
+            let player2 = null;
+            let selectedFormat = 'odi';
+            let radarChartInstance = null;
+
+            const player1Input = document.getElementById('player1-input');
+            const player2Input = document.getElementById('player2-input');
+            const player1List = document.getElementById('player1-list');
+            const player2List = document.getElementById('player2-list');
+            const dashboard = document.getElementById('dashboard');
+            const alertModal = document.getElementById('alert-modal');
+            const alertMessage = document.getElementById('alert-message');
+            const closeModalButton = document.getElementById('close-modal');
+            const formatButtons = document.querySelectorAll('.format-btn');
+            const loadingSpinner = document.getElementById('loading-spinner');
+            const compareBtn = document.getElementById('compare-btn');
+
+            // Function to show a custom alert message
+            function showAlert(message) {
+                alertMessage.textContent = message;
+                alertModal.classList.remove('hidden');
+            }
+
+            // Function to close the custom alert modal
+            closeModalButton.addEventListener('click', () => {
+                alertModal.classList.add('hidden');
+            });
+
+            // Function to render player suggestions
+            function renderPlayerList(inputElement, listElement) {
+                const query = inputElement.value.toLowerCase();
+                const filteredPlayers = playersData.filter(p => p.name.toLowerCase().includes(query));
+                listElement.innerHTML = '';
+                listElement.classList.add('active');
+                if (filteredPlayers.length > 0 && query.length > 0) {
+                    filteredPlayers.forEach(player => {
+                        const div = document.createElement('div');
+                        div.textContent = player.name;
+                        div.onclick = () => {
+                            inputElement.value = player.name;
+                            listElement.classList.remove('active');
+                            if (inputElement.id === 'player1-input') {
+                                player1 = player;
+                            } else {
+                                player2 = player;
+                            }
+                        };
+                        listElement.appendChild(div);
+                    });
+                } else {
+                    listElement.classList.remove('active');
+                }
+            }
+
+            // Add input event listeners to search bars
+            player1Input.addEventListener('input', () => renderPlayerList(player1Input, player1List));
+            player2Input.addEventListener('input', () => renderPlayerList(player2Input, player2List));
+
+            // Add event listeners for format buttons
+            formatButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    selectedFormat = button.dataset.format;
+                    formatButtons.forEach(btn => {
+                        btn.classList.remove('active');
+                    });
+                    button.classList.add('active');
+                });
+            });
+            
+            // Initial button state
+            document.querySelector(`[data-format="${selectedFormat}"]`).classList.add('active');
+
+            // Close the player list when clicking outside
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.player-select-container')) {
+                    player1List.classList.remove('active');
+                    player2List.classList.remove('active');
+                }
+            });
+
+            // Event listener for the new Compare button
+            compareBtn.addEventListener('click', updateDashboard);
+
+            // Function to get combined stats for all formats
+            function getCombinedStats(player) {
+                const formats = ['test', 'odi', 't20', 'ipl'];
+                let totalRuns = 0;
+                let totalWickets = 0;
+                let totalDismissals = 0;
+                let totalHundreds = 0;
+                let totalFiveWickets = 0;
+                let totalBallsFaced = 0;
+                let totalRunsConceded = 0;
+                let totalOversBowled = 0;
+
+                formats.forEach(format => {
+                    const stats = player.stats[format];
+                    if (stats) {
+                        totalRuns += stats.batting.runs || 0;
+                        totalWickets += stats.bowling.wickets || 0;
+                        totalDismissals += stats.batting.dismissed || 0;
+                        if (stats.batting.sr > 0 && stats.batting.runs > 0) {
+                            totalBallsFaced += Math.round((stats.batting.runs / stats.batting.sr) * 100);
+                        }
+                        if (stats.bowling.avg > 0 && stats.bowling.wickets > 0) {
+                            totalRunsConceded += stats.bowling.avg * stats.bowling.wickets;
+                        }
+                        if (stats.bowling.econ > 0 && stats.bowling.wickets > 0) {
+                            totalOversBowled += Math.round((stats.bowling.avg / stats.bowling.econ) * stats.bowling.wickets) || 0;
+                        }
+                        totalHundreds += stats.batting.hundreds || 0;
+                        totalFiveWickets += stats.bowling.fiveWickets || 0;
+                    }
+                });
+
+                // Calculate averages and rates for the combined stats
+                const combinedAvg = totalDismissals > 0 ? totalRuns / totalDismissals : 0;
+                const combinedSR = totalBallsFaced > 0 ? (totalRuns / totalBallsFaced) * 100 : 0;
+                const combinedBowlingAvg = totalWickets > 0 ? totalRunsConceded / totalWickets : 0;
+                const combinedEconomy = totalOversBowled > 0 ? totalRunsConceded / totalOversBowled : 0;
+
+                return {
+                    batting: { runs: totalRuns, avg: combinedAvg, sr: combinedSR, hundreds: totalHundreds },
+                    bowling: { wickets: totalWickets, avg: combinedBowlingAvg, econ: combinedEconomy, fiveWickets: totalFiveWickets }
+                };
+            }
+
+            // Update the dashboard with selected player data
+            function updateDashboard() {
+                if (!player1 || !player2) {
+                    showAlert("Please select two players to compare.");
+                    return;
+                }
+
+                dashboard.classList.remove('hidden');
+                
+                let p1Stats, p2Stats;
+
+                if (selectedFormat === 'all') {
+                    p1Stats = getCombinedStats(player1);
+                    p2Stats = getCombinedStats(player2);
+                } else {
+                    p1Stats = player1.stats[selectedFormat];
+                    p2Stats = player2.stats[selectedFormat];
+                }
+                
+                if (!p1Stats || !p2Stats) {
+                   showAlert(`No data available for ${selectedFormat.toUpperCase()} for one or both players.`);
+                   return;
+                }
+
+                // Update Player 1 card
+                document.getElementById('player1-img').src = player1.imageUrl;
+                document.getElementById('player1-name').textContent = player1.name;
+                document.getElementById('player1-country').textContent = player1.country;
+                document.getElementById('player1-role').textContent = player1.role;
+                document.getElementById('player1-batting-style').textContent = `Batting: ${p1Stats?.batting ? player1.battingStyle : 'N/A'}`;
+                document.getElementById('player1-bowling-style').textContent = `Bowling: ${p1Stats?.bowling ? player1.bowlingStyle : 'N/A'}`;
+                
+                // Update Player 2 card
+                document.getElementById('player2-img').src = player2.imageUrl;
+                document.getElementById('player2-name').textContent = player2.name;
+                document.getElementById('player2-country').textContent = player2.country;
+                document.getElementById('player2-role').textContent = player2.role;
+                document.getElementById('player2-batting-style').textContent = `Batting: ${p2Stats?.batting ? player2.battingStyle : 'N/A'}`;
+                document.getElementById('player2-bowling-style').textContent = `Bowling: ${p2Stats?.bowling ? player2.bowlingStyle : 'N/A'}`;
+
+                // Update stat labels to show first name
+                document.querySelectorAll('[id$="-label"]').forEach(el => {
+                    if (el.id.startsWith('p1-')) {
+                        el.textContent = player1.name.split(' ')[0];
+                    } else if (el.id.startsWith('p2-')) {
+                        el.textContent = player2.name.split(' ')[0];
+                    }
+                });
+
+                // Update stats
+                document.getElementById('p1-batting-avg').textContent = p1Stats?.batting.avg.toFixed(2) || 'N/A';
+                document.getElementById('p2-batting-avg').textContent = p2Stats?.batting.avg.toFixed(2) || 'N/A';
+                document.getElementById('p1-strike-rate').textContent = p1Stats?.batting.sr.toFixed(2) || 'N/A';
+                document.getElementById('p2-strike-rate').textContent = p2Stats?.batting.sr.toFixed(2) || 'N/A';
+                document.getElementById('p1-total-runs').textContent = p1Stats?.batting.runs.toLocaleString() || 'N/A';
+                document.getElementById('p2-total-runs').textContent = p2Stats?.batting.runs.toLocaleString() || 'N/A';
+                document.getElementById('p1-hundreds').textContent = p1Stats?.batting.hundreds || 'N/A';
+                document.getElementById('p2-hundreds').textContent = p2Stats?.batting.hundreds || 'N/A';
+                
+                document.getElementById('p1-bowling-avg').textContent = p1Stats?.bowling.avg.toFixed(2) || 'N/A';
+                document.getElementById('p2-bowling-avg').textContent = p2Stats?.bowling.avg.toFixed(2) || 'N/A';
+                document.getElementById('p1-economy').textContent = p1Stats?.bowling.econ.toFixed(2) || 'N/A';
+                document.getElementById('p2-economy').textContent = p2Stats?.bowling.econ.toFixed(2) || 'N/A';
+                document.getElementById('p1-total-wickets').textContent = p1Stats?.bowling.wickets || 'N/A';
+                document.getElementById('p2-total-wickets').textContent = p2Stats?.bowling.wickets || 'N/A';
+                document.getElementById('p1-five-wickets').textContent = p1Stats?.bowling.fiveWickets || 'N/A';
+                document.getElementById('p2-five-wickets').textContent = p2Stats?.bowling.fiveWickets || 'N/A';
+
+                drawRadarChart();
+            }
+
+            // Radar chart drawing function using Chart.js
+            function drawRadarChart() {
+                const ctx = document.getElementById('radarChart').getContext('2d');
+                
+                let p1Stats, p2Stats;
+                if (selectedFormat === 'all') {
+                    p1Stats = getCombinedStats(player1);
+                    p2Stats = getCombinedStats(player2);
+                } else {
+                    p1Stats = player1.stats[selectedFormat];
+                    p2Stats = player2.stats[selectedFormat];
+                }
+                
+                if (!p1Stats || !p2Stats) {
+                    if (radarChartInstance) {
+                        radarChartInstance.destroy();
+                    }
+                    return;
+                }
+
+                const chartData = {
+                    labels: ["Batting Avg", "Strike Rate", "Runs (Scaled)", "Wickets", "Bowling Avg (Inv)", "Economy (Inv)"],
+                    datasets: [
+                        {
+                            label: player1.name,
+                            data: [
+                                p1Stats.batting.avg,
+                                p1Stats.batting.sr,
+                                p1Stats.batting.runs / 100,
+                                p1Stats.bowling.wickets,
+                                100 - p1Stats.bowling.avg,
+                                10 - p1Stats.bowling.econ
+                            ],
+                            backgroundColor: 'rgba(59, 130, 246, 0.2)', // blue-500 with opacity
+                            borderColor: 'rgba(59, 130, 246, 1)',
+                            borderWidth: 2,
+                            pointBackgroundColor: 'rgba(59, 130, 246, 1)',
+                            pointBorderColor: '#fff',
+                            pointHoverBackgroundColor: '#fff',
+                            pointHoverBorderColor: 'rgba(59, 130, 246, 1)'
+                        },
+                        {
+                            label: player2.name,
+                            data: [
+                                p2Stats.batting.avg,
+                                p2Stats.batting.sr,
+                                p2Stats.batting.runs / 100,
+                                p2Stats.bowling.wickets,
+                                100 - p2Stats.bowling.avg,
+                                10 - p2Stats.bowling.econ
+                            ],
+                            backgroundColor: 'rgba(239, 68, 68, 0.2)', // red-500 with opacity
+                            borderColor: 'rgba(239, 68, 68, 1)',
+                            borderWidth: 2,
+                            pointBackgroundColor: 'rgba(239, 68, 68, 1)',
+                            pointBorderColor: '#fff',
+                            pointHoverBackgroundColor: '#fff',
+                            pointHoverBorderColor: 'rgba(239, 68, 68, 1)'
+                        }
+                    ]
+                };
+
+                if (radarChartInstance) {
+                    radarChartInstance.destroy();
+                }
+
+                radarChartInstance = new Chart(ctx, {
+                    type: 'radar',
+                    data: chartData,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            r: {
+                                angleLines: { color: 'rgba(0, 0, 0, 0.1)' },
+                                grid: { color: 'rgba(0, 0, 0, 0.1)' },
+                                pointLabels: { font: { size: 12 } },
+                                min: 0,
+                                max: 100,
+                                ticks: { display: false }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: true,
+                                position: 'bottom'
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        let label = context.dataset.label || '';
+                                        if (label) {
+                                            label += ': ';
+                                        }
+                                        label += context.raw.toFixed(2);
+                                        return label;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+            
+            // Initial button state
+            document.querySelector(`[data-format="${selectedFormat}"]`).classList.add('active');
+        });
+    </script>
+</body>
+</html>
